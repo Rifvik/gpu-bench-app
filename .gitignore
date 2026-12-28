@@ -6,3 +6,5 @@ dist/
 *.spec
 history.db
 .env
+rust-tauri/src-tauri/target/
+rust-tauri/src-tauri/gen/

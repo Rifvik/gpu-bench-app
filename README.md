@@ -1,7 +1,11 @@
 <h1 align="center">GPU Telemetry & Benchmarking Desktop App</h1>
 
 <p align="center">
-  A high-performance desktop application for monitoring system hardware telemetry and stress-testing PyTorch/CUDA performance on Windows.
+  <strong>NEW in v2 (<code>rust-tauri/</code>):</strong> Native <strong>Rust + <code>wgpu</code> + Tauri v2</strong> rewrite (<strong>6.58 MB</strong> single <code>.exe</code> vs. multi-GB PyTorch bundle) with cross-vendor <strong>NVIDIA / AMD / Intel</strong> DX12 &amp; Vulkan WGSL compute shaders (Tiled FP32 GEMM, STREAM Triad VRAM Bandwidth, 3-Layer MLP Inference, Safe VRAM Stress, Sustained Thermal/TFLOPS-per-Watt Stress), live NVML throttle detection, bundled SQLite history, and HTML Hardware Scorecard export. Build directly with <code>cd rust-tauri\src-tauri &amp;&amp; cargo build --release</code>.
+</p>
+
+<p align="center">
+  A high-performance desktop application for monitoring system hardware telemetry and stress-testing GPU compute performance on Windows.
 </p>
 
 <p align="center">

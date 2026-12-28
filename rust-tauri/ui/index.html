@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GPU Bench v2 — Cross-Vendor wgpu Telemetry &amp; Compute Suite</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">⚡</div>
+        <div>
+          <div class="brand-title">GPU Bench <span class="badge">v2 · RUST + WGPU</span></div>
+          <div class="brand-sub" id="adapter-sub">Detecting DX12 / Vulkan GPUs…</div>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <select id="sel-adapter" title="Select compute GPU adapter"></select>
+        <select id="sel-poll" title="Telemetry refresh rate">
+          <option value="250">250 ms</option>
+          <option value="500" selected>500 ms</option>
+          <option value="1000">1000 ms</option>
+        </select>
+        <span class="pill" id="nvml-pill">NVML: Checking…</span>
+      </div>
+    </header>
+
+    <!-- Thermal Safety Alert Banner -->
+    <div class="thermal-alert hidden" id="thermal-alert">
+      🔥 <strong>THERMAL SAFETY ALERT:</strong> GPU temperature reached <span id="alert-temp">85°C</span>! Check fan curve or pause sustained workloads.
+    </div>
+
+    <!-- Tabs -->
+    <nav class="tabs">
+      <button class="tab active" data-tab="dashboard">📊 Live Telemetry</button>
+      <button class="tab" data-tab="bench">🚀 Compute Benchmarks (5)</button>
+      <button class="tab" data-tab="history">🗂️ History &amp; Scorecards</button>
+    </nav>
+
+    <!-- TAB 1: TELEMETRY DASHBOARD -->
+    <main class="tab-panel active" id="tab-dashboard">
+      <section class="kpi-grid">
+        <div class="kpi-card">
+          <span>GPU Temperature</span>
+          <strong id="kpi-temp">—</strong>
+          <small id="kpi-fan">Fan: —</small>
+        </div>
+        <div class="kpi-card">
+          <span>GPU Utilization</span>
+          <strong id="kpi-util">—</strong>
+          <small id="kpi-mem-util">Mem Ctrl: —</small>
+        </div>
+        <div class="kpi-card">
+          <span>VRAM Allocation</span>
+          <strong id="kpi-vram">—</strong>
+          <small id="kpi-vram-pct">—</small>
+        </div>
+        <div class="kpi-card">
+          <span>Power Draw</span>
+          <strong id="kpi-power">—</strong>
+          <small id="kpi-power-lim">Limit: —</small>
+        </div>
+        <div class="kpi-card">
+          <span>GPU Clocks</span>
+          <strong id="kpi-clocks">—</strong>
+          <small id="kpi-pcie">PCIe: —</small>
+        </div>
+        <div class="kpi-card">
+          <span>Throttle Status</span>
+          <strong id="kpi-throttle" class="ok-text">None</strong>
+          <small id="kpi-cpu-mini">CPU: 0% · RAM: 0%</small>
+        </div>
+      </section>
+
+      <section class="charts-grid mt-12">
+        <div class="panel">
+          <div class="panel-head">
+            <h2>Temperature (°C) &amp; Power Draw (W)</h2>
+            <span class="legend"><i class="dot dot-red"></i>Temp °C &nbsp; <i class="dot dot-amber"></i>Power W</span>
+          </div>
+          <canvas id="chart-temp-power" width="560" height="175"></canvas>
+        </div>
+        <div class="panel">
+          <div class="panel-head">
+            <h2>VRAM Usage (MB)</h2>
+            <span class="legend"><i class="dot dot-emerald"></i>VRAM Used</span>
+          </div>
+          <canvas id="chart-vram" width="560" height="175"></canvas>
+        </div>
+        <div class="panel">
+          <div class="panel-head">
+            <h2>GPU &amp; CPU Utilization (%)</h2>
+            <span class="legend"><i class="dot dot-cyan"></i>GPU % &nbsp; <i class="dot dot-violet"></i>CPU %</span>
+          </div>
+          <canvas id="chart-util" width="560" height="175"></canvas>
+        </div>
+        <div class="panel">
+          <div class="panel-head">
+            <h2>System Memory &amp; Per-Core CPU</h2>
+            <span class="muted" id="ram-summary">—</span>
+          </div>
+          <div class="ram-bar-wrap">
+            <div class="ram-bar-fill" id="ram-bar-fill" style="width: 0%"></div>
+          </div>
+          <div id="core-bars" class="core-bars mt-10"></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- TAB 2: COMPUTE BENCHMARKS -->
+    <main class="tab-panel" id="tab-bench">
+      <div class="bench-layout">
+        <section class="panel">
+          <div class="panel-head">
+            <h2>Select Benchmark Suite</h2>
+            <span class="muted">Native WGSL Compute · Zero PyTorch</span>
+          </div>
+          <div class="suite-cards" id="suite-cards">
+            <button class="suite-card active" data-test="GEMM">
+              <strong>🧮 Tiled FP32 GEMM</strong>
+              <span>16×16 shared-memory matrix multiply · Measures raw TFLOPS &amp; TFLOPS/W</span>
+            </button>
+            <button class="suite-card" data-test="BANDWIDTH">
+              <strong>🌊 VRAM Bandwidth (STREAM Triad)</strong>
+              <span>vec4&lt;f32&gt; global memory streaming · Measures effective GB/s</span>
+            </button>
+            <button class="suite-card" data-test="INFERENCE">
+              <strong>🧠 3-Layer MLP Inference</strong>
+              <span>ReLU neural forward pass · Measures Avg/P95 latency (ms) &amp; samples/s</span>
+            </button>
+            <button class="suite-card" data-test="VRAM">
+              <strong>📦 VRAM Capacity Stress</strong>
+              <span>Page-committed 64 MB chunk allocator · Safe cancellation &amp; clean release</span>
+            </button>
+            <button class="suite-card" data-test="STRESS">
+              <strong>🔥 Sustained Thermal &amp; Efficiency</strong>
+              <span>Continuous compute load · Tracks sustained TFLOPS/W &amp; NVML throttling</span>
+            </button>
+          </div>
+
+          <div class="param-box mt-12">
+            <div class="param-grid" id="param-gemm">
+              <label class="field">
+                <span>Matrix Size (N×N)</span>
+                <select id="inp-matrix-size">
+                  <option value="1024">1024 × 1024 (Fast)</option>
+                  <option value="2048" selected>2048 × 2048 (Standard)</option>
+                  <option value="3072">3072 × 3072 (Heavy)</option>
+                  <option value="4096">4096 × 4096 (Ultra)</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Iterations</span>
+                <input type="number" id="inp-iters" min="2" max="40" value="8" />
+              </label>
+            </div>
+
+            <div class="param-grid hidden" id="param-bandwidth">
+              <label class="field">
+                <span>Buffer Size per Array (MB)</span>
+                <select id="inp-bw-mb">
+                  <option value="64">64 MB (192 MB total)</option>
+                  <option value="128" selected>128 MB (384 MB total)</option>
+                  <option value="256">256 MB (768 MB total)</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Passes</span>
+                <input type="number" id="inp-bw-iters" min="10" max="60" value="25" />
+              </label>
+            </div>
+
+            <div class="param-grid hidden" id="param-inference">
+              <label class="field">
+                <span>Batch Size</span>
+                <select id="inp-batch">
+                  <option value="32">32</option>
+                  <option value="64" selected>64</option>
+                  <option value="128">128</option>
+                  <option value="256">256</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Forward Passes</span>
+                <input type="number" id="inp-inf-iters" min="10" max="100" value="40" />
+              </label>
+            </div>
+
+            <div class="param-grid hidden" id="param-vram">
+              <label class="field">
+                <span>Target VRAM Cap (MB)</span>
+                <input type="number" id="inp-vram-cap" min="256" max="16384" step="256" value="2048" />
+              </label>
+            </div>
+
+            <div class="param-grid hidden" id="param-stress">
+              <label class="field">
+                <span>Stress Duration (seconds)</span>
+                <input type="number" id="inp-stress-secs" min="5" max="120" value="20" />
+              </label>
+            </div>
+
+            <div class="btn-row mt-12">
+              <button class="btn btn-primary" id="btn-start-bench">▶ Run Benchmark</button>
+              <button class="btn btn-danger" id="btn-cancel-bench" disabled>■ Cancel</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel stack">
+          <div class="panel-head">
+            <h2>Live Run Telemetry &amp; Result</h2>
+            <span class="pill pill-accent" id="live-metric-pill">Idle</span>
+          </div>
+          <div class="progress-wrap">
+            <div class="progress-fill" id="bench-progress" style="width: 0%"></div>
+          </div>
+          <div class="muted" id="bench-status">Select a benchmark and press Run Benchmark.</div>
+
+          <div class="result-card hidden" id="result-card">
+            <div class="result-score" id="res-primary">—</div>
+            <div class="result-meta" id="res-secondary">—</div>
+            <div class="result-tags" id="res-tags"></div>
+          </div>
+
+          <pre class="console" id="bench-log">GPU Bench v2 ready (Rust + wgpu native compute engine).</pre>
+        </section>
+      </div>
+    </main>
+
+    <!-- TAB 3: HISTORY & SCORECARDS -->
+    <main class="tab-panel" id="tab-history">
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Saved Benchmark History (SQLite)</h2>
+          <div class="btn-row">
+            <select id="sel-filter-type">
+              <option value="ALL">All Tests</option>
+              <option value="GEMM">GEMM</option>
+              <option value="BANDWIDTH">BANDWIDTH</option>
+              <option value="INFERENCE">INFERENCE</option>
+              <option value="VRAM">VRAM</option>
+              <option value="STRESS">STRESS</option>
+            </select>
+            <button class="btn btn-sm" id="btn-export-csv">Export CSV</button>
+            <button class="btn btn-sm" id="btn-export-json">Export JSON</button>
+            <button class="btn btn-sm btn-primary" id="btn-export-html">📄 Export HTML Scorecard</button>
+            <button class="btn btn-sm btn-danger" id="btn-clear-history">Clear All</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Timestamp</th>
+                <th>Test</th>
+                <th>GPU (Backend)</th>
+                <th>Config</th>
+                <th>Primary Score</th>
+                <th>Efficiency</th>
+                <th>Peak Temp</th>
+                <th>Throttles</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="history-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
